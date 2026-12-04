@@ -1,0 +1,62 @@
+project:
+  name: provenance-research
+  protocol_version: "1.0-draft"
+
+hardware:
+  expected_gpu: "NVIDIA GeForce RTX 5070"
+
+reproducibility:
+  seeds: [11, 23, 37, 53, 71]
+  deterministic: true
+
+data:
+  real_source: "COCO 2017 train2017"
+  ai_source: "SDXL controlled generation"
+  image_size: 1024
+  splits:
+    train: 0.60
+    validation: 0.20
+    test: 0.20
+  low_base_rate:
+    real_count: 9900
+    ai_count: 100
+
+experiments:
+  h1_c2pa:
+    enabled: true
+    role: "stand validation; not an independent falsifiable hypothesis"
+    jpeg_quality_chain: [90, 70]
+    screenshot_format: "PNG"
+    heic: false  # moved to spring stage in vision
+
+  h2_watermark:
+    enabled: true
+    primary_method: "Tree-Ring"
+    baseline_model: "SDXL"
+    vae_attack: true
+    synthid: false  # closed detector moved to spring stage in vision
+
+  h3_integrity:
+    enabled: true
+    contradiction_images: 500
+    controls_without_contradiction: true
+    transformations: ["jpeg_q80", "crop_50", "resize_50", "screenshot"]
+
+  h4_low_base_rate:
+    enabled: true
+    real_count: 9900
+    ai_count: 100
+
+  mandatory_comparison:
+    enabled: true
+    arms: ["tree_ring", "tree_ring_plus_c2pa_cross_check"]
+    same_source_images: true
+    conditions: ["jpeg_chain", "vae_attack"]
+    metrics: ["tpr_at_1pct_fpr", "precision_at_1pct_base_rate"]
+
+evaluation:
+  target_fpr: 0.01
+  bootstrap_iterations: 2000
+  confidence_level: 0.95
+  threshold_selection_split: "validation"
+  final_evaluation_split: "test"

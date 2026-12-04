@@ -1,0 +1,5 @@
+﻿condition,n_validation,n_test,validation_error_threshold,test_roc_auc,test_pr_auc,test_tpr_at_validation_threshold,test_fpr_at_validation_threshold,target_fpr
+original,10,10,50.3631591796875,1.0,1.0,0.6,0.0,0.01
+jpeg_q90,10,10,55.74256896972656,1.0,1.0,0.8,0.0,0.01
+jpeg_q70,10,10,59.39933776855469,1.0,1.0,0.8,0.0,0.01
+vae_roundtrip,10,10,52.44493103027344,1.0,1.0,0.6,0.0,0.01

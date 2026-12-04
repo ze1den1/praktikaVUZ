@@ -1,0 +1,5 @@
+﻿condition,validation_pairs,test_pairs,validation_threshold_error,target_fpr,bootstrap_replicates_requested,bootstrap_replicates_valid,test_roc_auc,test_roc_auc_ci95_low,test_roc_auc_ci95_high,test_pr_auc,test_pr_auc_ci95_low,test_pr_auc_ci95_high,test_tpr_at_validation_threshold,test_tpr_at_validation_threshold_ci95_low,test_tpr_at_validation_threshold_ci95_high,test_fpr_at_validation_threshold,test_fpr_at_validation_threshold_ci95_low,test_fpr_at_validation_threshold_ci95_high
+original,10,10,54.286529541015625,0.01,1000,1000,1.0,1.0,1.0,0.9999999999999999,0.9999999999999998,1.0,1.0,0.6666666666666666,1.0,0.0,0.0,0.0
+jpeg_q90,10,10,61.358699798583984,0.01,1000,1000,1.0,1.0,1.0,0.9999999999999999,0.9999999999999998,1.0,1.0,0.6,1.0,0.0,0.0,0.0
+jpeg_q70,10,10,66.55520629882812,0.01,1000,1000,1.0,1.0,1.0,0.9999999999999999,0.9999999999999998,1.0,0.9,0.5,1.0,0.0,0.0,0.0
+vae_roundtrip,10,10,58.655364990234375,0.01,1000,1000,1.0,1.0,1.0,0.9999999999999999,0.9999999999999998,1.0,0.9,0.5714285714285714,1.0,0.0,0.0,0.0

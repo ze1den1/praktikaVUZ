@@ -1,0 +1,75 @@
+{
+  "run_id": "01da717aa522",
+  "started_utc": "2026-12-02T10:27:17.814821+00:00",
+  "config": {
+    "experiment": {
+      "name": "tree_ring_clean_baseline",
+      "protocol_version": "1.0-baseline",
+      "pairs_per_repeat": 2000,
+      "validation_fraction": 0.5,
+      "seeds": [
+        11,
+        23,
+        37,
+        53,
+        71
+      ],
+      "split_seed": 20261202,
+      "bootstrap_replicates": 1000,
+      "confidence_level": 0.95
+    },
+    "model": {
+      "id": "sd2-community/stable-diffusion-2-1-base",
+      "revision": "main",
+      "scheduler": "DDIM",
+      "image_size": 512,
+      "inference_steps": 10,
+      "guidance_scale": 7.5,
+      "device": "auto",
+      "local_files_only": true,
+      "resolved_revision": "4e63672c03103b6c636b8fb4119ba982469b2955"
+    },
+    "watermark": {
+      "seed": 999999,
+      "pattern": "rand",
+      "mask_shape": "circle",
+      "radius": 10,
+      "channel": 0,
+      "injection": "complex",
+      "measurement": "l1_complex"
+    },
+    "evaluation": {
+      "target_fpr": 0.01,
+      "positive_label": 1,
+      "negative_label": 0,
+      "precision_base_rate": 0.01
+    },
+    "prompts": [
+      "A highly detailed photograph of a red fox in a snowy pine forest",
+      "A cinematic photograph of a lighthouse on a rocky coast at sunset",
+      "A realistic photograph of a small wooden cabin beside an alpine lake",
+      "A close-up photograph of a monarch butterfly on a purple flower",
+      "A documentary photograph of a busy street market in the rain",
+      "A realistic photograph of a vintage train crossing a stone bridge",
+      "A detailed photograph of a white horse standing in a green meadow",
+      "A landscape photograph of dramatic mountains beneath cloudy skies",
+      "A macro photograph of a dew-covered spider web in morning light",
+      "A realistic photograph of a sailboat in a calm blue harbor",
+      "A photograph of an old library with tall wooden bookshelves",
+      "A wildlife photograph of an owl perched on a tree branch",
+      "A realistic photograph of a red bicycle leaning against a brick wall",
+      "A photograph of a field of sunflowers under a bright sky",
+      "A cinematic photograph of a quiet snowy village at dusk",
+      "A detailed photograph of a ceramic cup on a wooden table",
+      "A realistic photograph of a waterfall in a dense green forest",
+      "A street photograph of colorful houses on a narrow European lane",
+      "A photograph of a brown bear walking through a forest",
+      "A realistic photograph of a modern glass building at sunrise"
+    ]
+  },
+  "config_sha256": "94e9087765d29d621b9ff030d93f7a9e2e55c399cc5de8e5a356f879d246b39d",
+  "device": "cuda",
+  "torch_version": "2.14.1+cu130",
+  "cuda_version": "13.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+}

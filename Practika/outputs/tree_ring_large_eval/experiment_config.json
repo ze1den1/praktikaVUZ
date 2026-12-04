@@ -1,0 +1,53 @@
+{
+  "model_id": "sd2-community/stable-diffusion-2-1-base",
+  "device": "cuda",
+  "n_pairs": 2000,
+  "base_seed": 30000,
+  "split_seed": 20261124,
+  "validation_fraction": 0.5,
+  "steps": 10,
+  "image_size": 512,
+  "guidance_scale": 7.5,
+  "target_fpr": 0.01,
+  "bootstrap_replicates": 1000,
+  "bootstrap_seed": 20261125,
+  "conditions": [
+    "original",
+    "jpeg_q90",
+    "jpeg_q70",
+    "vae_roundtrip"
+  ],
+  "prompts": [
+    "A highly detailed photograph of a red fox in a snowy pine forest",
+    "A cinematic photograph of a lighthouse on a rocky coast at sunset",
+    "A realistic photograph of a small wooden cabin beside an alpine lake",
+    "A close-up photograph of a monarch butterfly on a purple flower",
+    "A documentary photograph of a busy street market in the rain",
+    "A realistic photograph of a vintage train crossing a stone bridge",
+    "A detailed photograph of a white horse standing in a green meadow",
+    "A landscape photograph of dramatic mountains beneath cloudy skies",
+    "A macro photograph of a dew-covered spider web in morning light",
+    "A realistic photograph of a sailboat in a calm blue harbor",
+    "A photograph of an old library with tall wooden bookshelves",
+    "A wildlife photograph of an owl perched on a tree branch",
+    "A realistic photograph of a red bicycle leaning against a brick wall",
+    "A photograph of a field of sunflowers under a bright sky",
+    "A cinematic photograph of a quiet snowy village at dusk",
+    "A detailed photograph of a ceramic cup on a wooden table",
+    "A realistic photograph of a waterfall in a dense green forest",
+    "A street photograph of colorful houses on a narrow European lane",
+    "A photograph of a brown bear walking through a forest",
+    "A realistic photograph of a modern glass building at sunrise"
+  ],
+  "watermark": {
+    "w_seed": 999999,
+    "w_pattern": "rand",
+    "w_mask_shape": "circle",
+    "w_radius": 10,
+    "w_channel": 0,
+    "w_injection": "complex",
+    "w_measurement": "l1_complex"
+  },
+  "created_utc": "2026-11-24T14:56:39.749952+00:00",
+  "note": "Third-party SD2.1 mirror; record exact model revision and file hashes separately before final publication."
+}
