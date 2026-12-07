@@ -22,6 +22,19 @@ against the official code before final scientific reporting.
 SynthID выключен (spring stage), поэтому здесь только Tree-Ring.
 """
 from __future__ import annotations
+# ── Bootstrap: locate the project's adapted Tree-Ring copy (inverse_stable_diffusion,
+# optim_utils) in external/ or src/ next to this file, so the module imports without
+# manual PYTHONPATH. Harmless if they are already importable (e.g. via the venv).
+import os as _os, sys as _sys
+_HERE = _os.path.dirname(_os.path.abspath(__file__))
+for _cand in (_os.path.join(_HERE, "external", "tree-ring-watermark-adapted"),
+              _os.path.join(_HERE, "external", "tree-ring-watermark"),
+              _os.path.join(_HERE, "external"),
+              _os.path.join(_HERE, "src"),
+              _HERE,
+              _os.path.dirname(_HERE)):
+    if _os.path.isdir(_cand) and _cand not in _sys.path:
+        _sys.path.insert(0, _cand)
 from pathlib import Path
 from typing import List, Tuple
 
@@ -92,15 +105,21 @@ def vae_decode_to_pil(pipe, z: torch.Tensor) -> Image.Image:
     return Image.fromarray(array)
 
 
-def fft_feature(z: torch.Tensor) -> torch.Tensor:
-    """FFT feature of a VAE latent. Matches the project detector's fftshift convention.
+# Use the FULL complex FFT (real+imag, 2*C channels) as the surrogate input instead
+# of real-only. The Tree-Ring watermark is a COMPLEX pattern (w_injection='complex'),
+# so real-only discards half the signal. Default OFF to keep the existing 4-channel
+# surrogate ckpt comparable; opt in with env H2_COMPLEX_FFT=1 (then DELETE the old
+# ckpt so it retrains with 8 channels — load_surrogate auto-detects the channel count).
+COMPLEX_FFT = _os.environ.get("H2_COMPLEX_FFT", "0") == "1"
 
-    [11] feeds the Fourier representation of the latent to the surrogate; the exact
-    composition (real / real+imag) is not pinned in the abstract. We use the real
-    component of fftshift(fft2(z)), consistent with score_one_image in
-    test_tree_ring_large_eval.py. Validate against official code before reporting.
-    """
+
+def fft_feature(z: torch.Tensor) -> torch.Tensor:
+    """FFT feature of a VAE latent for the surrogate. fftshift matches the project
+    detector's convention (score_one_image). With H2_COMPLEX_FFT=1 the imaginary
+    part is stacked too (2*C channels), recovering the full complex watermark signal."""
     Z = torch.fft.fftshift(torch.fft.fft2(z), dim=(-1, -2))
+    if COMPLEX_FFT:
+        return torch.cat([Z.real, Z.imag], dim=1)
     return Z.real
 
 
@@ -183,9 +202,13 @@ def train_surrogate(pipe, wm_images: List[Image.Image], unwm_images: List[Image.
 
 
 def load_surrogate(device: str, ckpt_path: Path = SURROGATE_CKPT,
-                   num_channels: int = 4) -> nn.Module:
+                   num_channels: int = None) -> nn.Module:
+    state = torch.load(ckpt_path, map_location=device)
+    if num_channels is None:
+        # auto-detect in_channels from conv1.weight -> works for real-only (C) AND complex (2C)
+        num_channels = state["conv1.weight"].shape[1]
     net = build_surrogate(num_channels).to(device)
-    net.load_state_dict(torch.load(ckpt_path, map_location=device))
+    net.load_state_dict(state)
     return net.eval()
 
 
@@ -238,11 +261,21 @@ def generate_surrogate_training_set(
 # ─────────────────────────────────────────────────────────────────────────────
 def compute_budget(pipe, wm_images: List[Image.Image], device: str,
                    sample: int = 200) -> float:
-    """delta = 1 / p, where p = max|z| over watermarked latents (rule of [11]).
+    """L-inf budget delta on the VAE latent.
 
-    UNITS CAVEAT: [11]'s ablation (Fig. 7) scans delta in {8, 16, 32}; the 1/p rule
-    yields a different magnitude. The exact scaling is in the official code; treat
-    delta as a tunable and cross-check. Returns the 1/p value by default.
+    Default delta = 1/p (p = max|z| over Wm latents). The first H2 run with this rule
+    (delta~0.2) moved the Wm detection error 40->54 (+14) — correct direction but too
+    weak: TPR 1.0->0.87 at the FIXED threshold (orientir [11]: 0.968->0.04). The budget
+    is the main lever to strengthen the attack.
+
+    Override:
+      env H2_DELTA=<abs>      absolute L-inf budget (e.g. 0.5)
+      env H2_DELTA_MULT=<m>   multiply 1/p by m (e.g. 3)
+    Scan H2_DELTA in {0.2, 0.5, 1.0, 2.0}; for each, check BOTH the TPR drop AND
+    perceptual quality (PSNR/LPIPS vs original). A valid watermark-removal attack keeps
+    the image visually intact — if delta destroys the image, it is not a valid removal.
+    [11]'s ablation scans delta in {8,16,32} but in normalised units; validate against
+    the official code (Zenodo 15595719) before final scientific reporting.
     """
     mx = 0.0
     for img in wm_images[:sample]:
@@ -250,8 +283,13 @@ def compute_budget(pipe, wm_images: List[Image.Image], device: str,
         mx = max(mx, float(z.abs().max()))
     p = mx if mx > 0 else 1.0
     delta = 1.0 / p
-    print(f"[attack] budget delta=1/p, p={p:.4f} -> delta={delta:.6f} "
-          f"(ablation scan: {{8, 16, 32}})")
+    rule = "1/p"
+    if _os.environ.get("H2_DELTA"):
+        delta = float(_os.environ["H2_DELTA"]); rule = f"H2_DELTA={delta}"
+    elif _os.environ.get("H2_DELTA_MULT"):
+        mult = float(_os.environ["H2_DELTA_MULT"]); delta *= mult; rule = f"1/p*{mult}"
+    print(f"[attack] budget {rule}: p={p:.4f} -> delta={delta:.6f} "
+          f"(scan H2_DELTA in {{0.2,0.5,1.0,2.0}}; check PSNR vs original)")
     return delta
 
 

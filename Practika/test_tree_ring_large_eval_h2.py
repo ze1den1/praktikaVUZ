@@ -18,11 +18,25 @@ between the weak and the [11] attacks.
 configs/experiment.yaml disables SynthID (spring stage), so this script covers
 only the Tree-Ring arm of H2.
 """
+# ── Bootstrap: locate the project's adapted Tree-Ring copy (inverse_stable_diffusion,
+# optim_utils) in external/ or src/ next to this file, so the script runs from repo
+# root without manual PYTHONPATH. Harmless if already importable via the venv.
+import os as _os, sys as _sys
+_HERE = _os.path.dirname(_os.path.abspath(__file__))
+for _cand in (_os.path.join(_HERE, "external", "tree-ring-watermark-adapted"),
+              _os.path.join(_HERE, "external", "tree-ring-watermark"),
+              _os.path.join(_HERE, "external"),
+              _os.path.join(_HERE, "src"),
+              _HERE,
+              _os.path.dirname(_HERE)):
+    if _os.path.isdir(_cand) and _cand not in _sys.path:
+        _sys.path.insert(0, _cand)
 from pathlib import Path
 from io import BytesIO
 from datetime import datetime, timezone
 import csv
 import json
+import os
 
 import numpy as np
 import torch
@@ -53,11 +67,16 @@ from tree_ring_crack_in_bark import (
 # ---------------------------------------------------------------------
 # Experiment configuration
 # ---------------------------------------------------------------------
-MODEL_ID = "sd2-community/stable-diffusion-2-1-base"
+# Model source. Defaults to the project's mirror id; override with a local dir
+# via env SD_MODEL_PATH (e.g. "D:/models/sd21"). local_files_only matches the
+# baseline run (run_config.json: local_files_only=true) so the script NEVER tries
+# to download — it uses the HF cache left by the baseline, or SD_MODEL_PATH.
+MODEL_ID = os.environ.get("SD_MODEL_PATH", "sd2-community/stable-diffusion-2-1-base")
+LOCAL_FILES_ONLY = os.environ.get("SD_LOCAL_ONLY", "1") != "0"   # default: local-only
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 # Final-scale default. For a short smoke test, temporarily set this to 20.
-N_PAIRS = 2000
+N_PAIRS = 100
 BASE_SEED = 30000
 SPLIT_SEED = 20261124
 VALIDATION_FRACTION = 0.5
@@ -220,7 +239,40 @@ def bootstrap_pair_indices(n_pairs, rng):
     return rng.integers(0, n_pairs, size=n_pairs)
 
 
-def evaluate_one_condition(rows, condition):
+def original_threshold(rows):
+    """H2 methodology: detector threshold chosen ONCE on the ORIGINAL (clean) validation
+    set at TARGET_FPR, then held FIXED for every condition (the defender does NOT re-tune
+    on distorted/attacked data). Re-selecting per condition masked the attack: the
+    crack_in_bark threshold slid 63.9->76.6, hiding that TPR dropped 1.0->~0.87 at the
+    fixed clean threshold. Returns (point_threshold, [bootstrap_thresholds])."""
+    orig = [r for r in rows if r["condition"] == "original" and r["split"] == "validation"]
+    orig.sort(key=lambda r: (int(r["pair_id"]), int(r["label"])))
+    val_pairs = sorted({int(r["pair_id"]) for r in orig})
+
+    def _arrays(pair_ids):
+        chosen = set(pair_ids)
+        sel = [r for r in orig if int(r["pair_id"]) in chosen]
+        sel.sort(key=lambda r: (int(r["pair_id"]), int(r["label"])))
+        y = np.asarray([int(r["label"]) for r in sel], dtype=int)
+        e = np.asarray([float(r["score"]) for r in sel], dtype=float)
+        return y, e
+
+    y_val, e_val = _arrays(val_pairs)
+    point = choose_threshold(y_val, e_val)
+    rng = np.random.default_rng(BOOTSTRAP_SEED)
+    boots, n = [], len(val_pairs)
+    for _ in range(BOOTSTRAP_REPLICATES):
+        yb, eb = _arrays([val_pairs[i] for i in bootstrap_pair_indices(n, rng)])
+        try:
+            boots.append(choose_threshold(yb, eb))
+        except ValueError:
+            continue
+    print(f"[threshold] FIXED on original validation: {point:.4f} "
+          f"(target FPR={TARGET_FPR}, {len(boots)} bootstrap replicates)")
+    return point, boots
+
+
+def evaluate_one_condition(rows, condition, fixed_threshold=None, boot_thresholds=None):
     subset = [row for row in rows if row["condition"] == condition]
     val_pairs = sorted({int(row["pair_id"]) for row in subset if row["split"] == "validation"})
     test_pairs = sorted({int(row["pair_id"]) for row in subset if row["split"] == "test"})
@@ -235,22 +287,30 @@ def evaluate_one_condition(rows, condition):
 
     y_val, e_val = arrays_for_pairs(val_pairs)
     y_test, e_test = arrays_for_pairs(test_pairs)
-    threshold = choose_threshold(y_val, e_val)
+    # H2: threshold FIXED from clean (original) validation; fallback to per-condition.
+    threshold = fixed_threshold if fixed_threshold is not None else choose_threshold(y_val, e_val)
     point = calculate_metrics(y_test, e_test, threshold)
 
     rng = np.random.default_rng(BOOTSTRAP_SEED + CONDITIONS.index(condition))
     bootstrap_values = {k: [] for k in point}
     val_pair_count, test_pair_count = len(val_pairs), len(test_pairs)
 
-    for _ in range(BOOTSTRAP_REPLICATES):
-        val_sample_positions = bootstrap_pair_indices(val_pair_count, rng)
+    for rep in range(BOOTSTRAP_REPLICATES):
         test_sample_positions = bootstrap_pair_indices(test_pair_count, rng)
-        sampled_val_ids = [val_pairs[i] for i in val_sample_positions]
         sampled_test_ids = [test_pairs[i] for i in test_sample_positions]
-        y_val_b, e_val_b = arrays_for_pairs(sampled_val_ids)
         y_test_b, e_test_b = arrays_for_pairs(sampled_test_ids)
+        if boot_thresholds is not None:
+            # threshold uncertainty comes from the CLEAN validation bootstrap only
+            threshold_b = boot_thresholds[rep] if rep < len(boot_thresholds) else fixed_threshold
+        else:
+            val_sample_positions = bootstrap_pair_indices(val_pair_count, rng)
+            sampled_val_ids = [val_pairs[i] for i in val_sample_positions]
+            y_val_b, e_val_b = arrays_for_pairs(sampled_val_ids)
+            try:
+                threshold_b = choose_threshold(y_val_b, e_val_b)
+            except ValueError:
+                continue
         try:
-            threshold_b = choose_threshold(y_val_b, e_val_b)
             metrics_b = calculate_metrics(y_test_b, e_test_b, threshold_b)
         except ValueError:
             continue
@@ -303,19 +363,24 @@ def main():
                       ("w_seed", "w_pattern", "w_mask_shape", "w_radius",
                        "w_channel", "w_injection", "w_measurement")},
         "attack": {"method": "crack_in_bark [11]", "pgd_steps": 200, "pgd_alpha": 0.05,
-                   "budget_rule": "1_over_p", "target_label": "non-watermarked"},
+                   "budget_rule": "1_over_p (override via env H2_DELTA / H2_DELTA_MULT)",
+                   "complex_fft": "env H2_COMPLEX_FFT (default 0)", "target_label": "non-watermarked"},
         "created_utc": datetime.now(timezone.utc).isoformat(),
-        "note": "Crack-in-the-Bark [11] condition added; eval framework unchanged.",
+        "note": "Crack-in-the-Bark [11]; threshold FIXED on original validation (H2 methodology).",
     }
     config_path = OUTPUT_DIR / "experiment_config.json"
     with config_path.open("w", encoding="utf-8") as f:
         json.dump(config, f, ensure_ascii=False, indent=2)
 
-    scheduler = DPMSolverMultistepScheduler.from_pretrained(MODEL_ID, subfolder="scheduler")
+    print(f"[model] source={MODEL_ID} local_files_only={LOCAL_FILES_ONLY} device={DEVICE}")
+    scheduler = DPMSolverMultistepScheduler.from_pretrained(
+        MODEL_ID, subfolder="scheduler", local_files_only=LOCAL_FILES_ONLY
+    )
     pipe = InversableStableDiffusionPipeline.from_pretrained(
         MODEL_ID, scheduler=scheduler,
         torch_dtype=torch.float16 if DEVICE == "cuda" else torch.float32,
         safety_checker=None, requires_safety_checker=False,
+        local_files_only=LOCAL_FILES_ONLY,
     ).to(DEVICE)
     pipe.set_progress_bar_config(disable=True)
     text_embeddings = pipe.get_text_embedding("")
@@ -398,14 +463,15 @@ def main():
         for row in csv.DictReader(f):
             rows.append(row)
 
-    summaries = [evaluate_one_condition(rows, c) for c in CONDITIONS]
+    clean_thr, boot_thrs = original_threshold(rows)
+    summaries = [evaluate_one_condition(rows, c, fixed_threshold=clean_thr, boot_thresholds=boot_thrs) for c in CONDITIONS]
     summary_path = OUTPUT_DIR / "metrics_summary_with_ci.csv"
     with summary_path.open("w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=list(summaries[0].keys()))
         writer.writeheader()
         writer.writerows(summaries)
 
-    print("\nHELD-OUT TEST RESULTS (threshold selected on validation only)")
+    print("\nHELD-OUT TEST RESULTS (threshold FIXED on original validation; applied to all conditions)")
     for result in summaries:
         print(f"\n{result['condition']}")
         for metric in ("roc_auc", "pr_auc", "tpr_at_validation_threshold", "fpr_at_validation_threshold"):
@@ -424,6 +490,16 @@ def main():
         print(f"  TPR@val-threshold BEFORE (original):      {before:.4f}")
         print(f"  TPR@val-threshold AFTER  (crack_in_bark): {after:.4f}")
         print(f"  H2 confirmed (TPR after < before): {bool(after < before)}")
+        # Direct watermark-weakening signal: Wm detection error shift (higher = weaker).
+        wm_orig = [float(r["score"]) for r in rows if r["condition"] == "original"
+                   and r["split"] == "test" and int(r["label"]) == 1]
+        wm_atk = [float(r["score"]) for r in rows if r["condition"] == "crack_in_bark"
+                  and r["split"] == "test" and int(r["label"]) == 1]
+        if wm_orig and wm_atk:
+            mo, ma = sum(wm_orig) / len(wm_orig), sum(wm_atk) / len(wm_atk)
+            print(f"  Wm detection error: original {mo:.2f} -> crack_in_bark {ma:.2f} "
+                  f"(shift {ma - mo:+.2f}; higher = weaker watermark)")
+            print(f"  Fixed clean threshold: {clean_thr:.2f} (Wm error must rise above this to evade)")
         print(f"  Orientir [11]: ROC-AUC 0.993->0.153, TPR@1%FPR 0.968->0.04, PR-AUC 0.994->0.385")
 
     print("\nSaved:")
