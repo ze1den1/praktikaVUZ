@@ -2,7 +2,7 @@ from functools import partial
 from typing import Callable, List, Optional, Union, Tuple
 
 import torch
-from transformers import CLIPFeatureExtractor, CLIPTextModel, CLIPTokenizer
+from transformers import CLIPImageProcessor, CLIPTextModel, CLIPTokenizer
 
 # diffusers >= 0.20: AutoencoderKL / UNet2DConditionModel re-exported at top-level.
 from diffusers import AutoencoderKL, UNet2DConditionModel
@@ -32,6 +32,7 @@ def forward_ddim(x_t, alpha_t, alpha_tp1, eps_xt):
 
 
 class InversableStableDiffusionPipeline(ModifiedStableDiffusionPipeline):
+    _optional_components = ["image_encoder", "feature_extractor", "safety_checker"]
     def __init__(self,
         vae,
         text_encoder,
@@ -40,6 +41,7 @@ class InversableStableDiffusionPipeline(ModifiedStableDiffusionPipeline):
         scheduler,
         safety_checker,
         feature_extractor,
+        image_encoder=None,
         requires_safety_checker: bool = True,
     ):
         # KEYWORD args: robust to image_encoder being inserted before
@@ -54,7 +56,7 @@ class InversableStableDiffusionPipeline(ModifiedStableDiffusionPipeline):
             feature_extractor=feature_extractor,
             requires_safety_checker=requires_safety_checker,
         )
-
+        self.register_modules(image_encoder=image_encoder)
         self.forward_diffusion = partial(self.backward_diffusion, reverse_process=True)
 
     def get_random_latents(self, latents=None, height=512, width=512, generator=None):

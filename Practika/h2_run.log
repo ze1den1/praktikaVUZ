@@ -1,0 +1,19 @@
+D:\proj\anPrac\Practika\venv_h2\Lib\site-packages\huggingface_hub\utils\_validators.py:205: UserWarning: The `local_dir_use_symlinks` argument is deprecated and ignored in `hf_hub_download`. Downloading to a local directory does not use symlinks anymore.
+  warnings.warn(
+D:\proj\anPrac\Practika\venv_h2\Lib\site-packages\diffusers\utils\deprecation_utils.py:23: FutureWarning: `torch_dtype` is deprecated and will be removed in version 1.0.0. Please use `dtype` instead.
+  deprecate("torch_dtype", "1.0.0", _TORCH_DTYPE_DEPRECATION_MESSAGE)
+GPU: NVIDIA GeForce RTX 4050 Laptop GPU
+WARNING: N_PAIRS < 2000; held-out test set has fewer than 1000 unmarked images.
+Loading pipeline components...:   0%|          | 0/6 [00:00<?, ?it/s]Loading pipeline components...:  17%|█▋        | 1/6 [00:00<00:00,  9.01it/s]
+Loading weights:   0%|          | 0/372 [00:00<?, ?it/s][A
+Loading weights:  11%|█         | 40/372 [00:00<00:00, 371.95it/s][A
+Loading weights:  21%|██        | 78/372 [00:00<00:00, 375.73it/s][A
+Loading weights:  31%|███       | 116/372 [00:00<00:00, 344.93it/s][A
+Loading weights:  41%|████      | 151/372 [00:00<00:00, 317.37it/s][A
+Loading weights:  49%|████▉     | 184/372 [00:00<00:00, 307.96it/s][A
+Loading weights:  58%|█████▊    | 217/372 [00:00<00:00, 307.98it/s][A
+Loading weights:  67%|██████▋   | 248/372 [00:00<00:00, 308.49it/s][A
+Loading weights:  76%|███████▌  | 283/372 [00:00<00:00, 316.12it/s][A
+Loading weights:  85%|████████▍ | 316/372 [00:00<00:00, 318.01it/s][A
+Loading weights:  95%|█████████▍| 353/372 [00:01<00:00, 321.88it/s][ALoading weights: 100%|██████████| 372/372 [00:01<00:00, 328.79it/s]
+Loading pipeline components...:  67%|██████▋   | 4/6 [00:01<00:00,  2.37it/s]
